@@ -188,23 +188,38 @@ function import_server (bus, options)
     },
 
     initialize_braid_http: function () {
-        // Set up default linked json converters
-        if (bus.options.braid_mode) {
-            bus.to_http_body = (o) => JSON.stringify(o.val)
-            bus.state = bus.braid_proxy()
-        } else
-            bus.to_http_body = (o) => {
-                var unwrap = (Object.keys(o).length === 2
-                              && '_' in o
-                              && typeof o._ === 'string')
-                // To do: translate pointers as keys
-                return unwrap ? o._ : JSON.stringify(o)
+        if (true) {
+            // The simple way is to send and receive our state as json strings
+            // in the HTTP message body
+            bus.to_http_body   = (obj) => JSON.stringify(obj)
+            bus.from_http_body = (path, body) => {
+                var result = JSON.parse(body)
+                assert(result.key === path)
+                return result
             }
+        }
 
-        bus.from_http_body = (key, body) => ({
-            key,
-            val: JSON.parse(body)
-        })
+        else {
+            // I started implementing nicer linked json convertors here, but
+            // didn't finish.  Disabling for now.
+
+            if (bus.options.braid_mode) {
+                bus.to_http_body = (o) => JSON.stringify(o.val)
+                bus.state = bus.braid_proxy()
+            } else
+                bus.to_http_body = (o) => {
+                    var unwrap = (Object.keys(o).length === 2
+                                  && '_' in o
+                                  && typeof o._ === 'string')
+                    // To do: translate pointers as keys
+                    return unwrap ? o._ : JSON.stringify(o)
+                }
+
+            bus.from_http_body = (key, body) => ({
+                key,
+                val: JSON.parse(body)
+            })
+        }
     },
 
     // Connect HTTP GET and PUT to our Fetch and Save
@@ -232,7 +247,7 @@ function import_server (bus, options)
 
             // Do the fetch
             cbus.honk = 'statelog'
-            var key = req.path.substr(1)
+            var key = decodeURIComponent(req.url.substr(1))
             cbus.fetch(key, cb = (o) => {
                 var body = bus.to_http_body(o)
 
@@ -285,11 +300,11 @@ function import_server (bus, options)
                     try {
                         var body = Buffer.concat(chunks).toString()
                         console.log('gonna parse', body)
-                        var path = req.url.substr(1)
+                        var path = decodeURIComponent(req.url.substr(1))
                         var obj = bus.from_http_body(path, body)
                     } catch (e) {
                         console.error('Error: PUT body was not valid json', e)
-                        res.statusCode = 500
+                        res.statusCode = 400
                         res.end()
                         return
                     }
@@ -2421,15 +2436,15 @@ function import_server (bus, options)
                     _: fetcher(filename)}
         }
         bus.http.get(route, (req, res) => {
-            var path = req.path
+            var path = req.url
             var etag = textbus.cache[path] && textbus.cache[path].etag
             if (etag && req.get('If-None-Match') === etag) {
                 res.status(304).end()
                 return
             }
 
-            textbus.fetch(req.path) // So that textbus never clears the cache
-            textbus.fetch(req.path, function cb (o) {
+            textbus.fetch(req.url) // So that textbus never clears the cache
+            textbus.fetch(req.url, function cb (o) {
                 res.setHeader('Cache-Control', 'public, max-age=' + (60 * 60 * 6))  // 6 hours
                 res.setHeader('ETag', o.etag)
                 res.setHeader('Access-Control-Allow-Origin', '*')
