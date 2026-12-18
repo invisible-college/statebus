@@ -13,8 +13,9 @@
     // ****************
     // Connecting over the Network
     function set_cookie (key, val) {
-        // max-age is 400 days, the max allowed in chrome now
-        document.cookie = key + '=' + val + '; max-age=34560000;'
+        // max-age is 400 days, the max allowed in chrome now, and path=/
+        // shares it with every page on the site
+        document.cookie = key + '=' + val + '; max-age=34560000; path=/;'
     }
     function get_cookie (key) {
         var c = document.cookie.match('(^|;)\\s*' + key + '\\s*=\\s*([^;]+)');
