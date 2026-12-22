@@ -1901,6 +1901,11 @@ function import_server (bus, options)
                                           '?key': undefined, '*': '*'}))
                 throw 'invalid name, login, pass, or email'
 
+            // Reserve user/tmp/* for people who don't have an account yet, and
+            // keep every account out of other users' space at user/<name>/*
+            if (params.name && (params.name === 'tmp' || params.name.includes('/')))
+                throw 'the name "' + params.name + '" is not allowed'
+
             var passes = master.fetch('users/passwords')
             if (passes.hasOwnProperty(login))
                 throw 'there is already a user with that login or name'

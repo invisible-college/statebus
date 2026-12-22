@@ -1697,6 +1697,29 @@ test(function create_account (done) {
     })
 })
 
+test(function create_account_refuses_reserved_names (done) {
+    var {s, c} = setup_servers()
+    var has_account = (name) => s.fetch('users').all.some((user) => (user.key || user) === 'user/' + name)
+    var create = (name) => c.save({key: '/current_user', create_account: {name: name, pass: 'yeah'}})
+
+    // Try each name that isn't allowed, then one that is
+    delay(500, () => {
+        c.fetch('/current_user')
+        create('tmp')
+        create('tmp/7hK2mQx')
+        create('mike/foo')
+        create('tmpest')
+    })
+
+    delay(600, () => {
+        assert(!has_account('tmp'))
+        assert(!has_account('tmp/7hK2mQx'))
+        assert(!has_account('mike/foo'))
+        assert(has_account('tmpest'))
+        done()
+    })
+})
+
 
 function connections_helper (done, port, options) {
     // Setup a server
