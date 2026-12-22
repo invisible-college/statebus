@@ -1894,15 +1894,6 @@ test(function common_time (done) {
         if (i === 3) b.forget()
     })
 
-    // Now make changes through front
-    delay(50, _=> b.save({key: 'front', val: 'bar1'}))
-    delay(50, _=> b.save({key: 'front', val: 'bar2'}, {version: 'x2'}))
-    delay(50, _=> b.save({key: 'front', val: 'bar2'}, {version: 'x2.2'}))
-    delay(50, _=> b.save({key: 'front', val: 'bar3'}, {version: 'x3'}))
-    delay(50, _=> b.save({key: 'front'}, {version: '_'}))
-
-    delay(0, _=> log('Now trying with a client.'))
-
     // Now let's make sure echoes don't go through to a client editing text
     var j = 0
     var client = (front) => {
@@ -1915,25 +1906,56 @@ test(function common_time (done) {
         j++
     }
 
-    // Make a couple changes.  These should go through.
-    delay(50, _=> b.fetch('front', client))
-    delay(50, _=> b.save({key: 'front', val: 'foo1'}, {version: 'y1'}))
+    // Run each step, and wait until its change goes through before the next
+    var version = _=> b.versions.front
+    function run_steps (steps) {
+        if (steps.length === 0) return done()
+        var [change, gone_through] = steps[0]
+        change()
+        wait_for(gone_through || (_=> true), _=> run_steps(steps.slice(1)))
+    }
+    run_steps([
+        // Make changes through front
+        [_=> b.save({key: 'front', val: 'bar1'}),                  _=> i === 2],
+        [_=> b.save({key: 'front', val: 'bar2'}, {version: 'x2'}), _=> version() === 'x2'],
+        [_=> b.save({key: 'front', val: 'bar2'}, {version: 'x2.2'})],  // Changes nothing
+        [_=> b.save({key: 'front', val: 'bar3'}, {version: 'x3'}), _=> version() === 'x3'],
+        [_=> b.save({key: 'front'}, {version: '_'}),               _=> version() === '_'],
 
-    // Now make some changes that the client has already seen
-    delay(50, _=> {
-        client.has_seen(b, 'front', 'y2')
-        b.save({key: 'front', val: 'foo2'}, {version: 'y2'})
-    })
-    delay(50, _=> {
-        client.has_seen(b, 'front', 'y3')
-        b.save({key: 'front', val: 'foo3', special: true}, {version: 'y3'})
-    })
+        [_=> log('Now trying with a client.')],
 
-    // And one it hasn't seen again
-    delay(50, _=> b.save({key: 'front', val: 'foo4'}, {version: 'y4'}))
+        // Make a couple changes.  These should go through.
+        [_=> b.fetch('front', client),                             _=> j === 1],
+        [_=> b.save({key: 'front', val: 'foo1'}, {version: 'y1'}), _=> j === 2],
 
-    // And we're done!
-    delay(50, done)
+        // Now make some changes that the client has already seen
+        [_=> {
+            client.has_seen(b, 'front', 'y2')
+            b.save({key: 'front', val: 'foo2'}, {version: 'y2'})
+        },                                                         _=> version() === 'y2'],
+        [_=> {
+            client.has_seen(b, 'front', 'y3')
+            b.save({key: 'front', val: 'foo3', special: true}, {version: 'y3'})
+        },                                                         _=> version() === 'y3'],
+
+        // And one it hasn't seen again
+        [_=> b.save({key: 'front', val: 'foo4'}, {version: 'y4'}), _=> j === 3],
+    ])
+})
+
+test(function fetch_right_after_save_calls_once (done) {
+    // Save a key, and fetch it before clean() runs
+    var calls = []
+    function cb (o) { calls.push(o.n) }
+    bus.save({key: 'just saved', n: 1})
+    bus.fetch('just saved', cb)
+
+    // Let clean() run, and check that it doesn't call us a second time
+    setTimeout(() => {
+        assert.deepEqual(calls, [1], 'Called with ' + JSON.stringify(calls))
+        bus.forget('just saved', cb)
+        done()
+    }, 50)
 })
 
 test(function closed_net_mount_stops_retrying (done) {
