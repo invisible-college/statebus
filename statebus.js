@@ -18,7 +18,6 @@
                               // We should probably disable this in future
         bogus_check(key)
 
-        var called_from_reactive_funk = !callback
         var funk = callback || executing_funk
 
         // Initialize callback
@@ -51,9 +50,8 @@
         // arrived nested within a bigger object, because we never explicity
         // got those keys.  But we don't need to get them now cause we
         // already have them.
-        var getterters = 0
         if (!gets_out[key])
-            getterters = bus.route(key, 'getter', key)
+            bus.route(key, 'getter', key)
 
         // Now there might be a new value pubbed onto this bus.
         // Or there might be a pending get.
@@ -62,27 +60,32 @@
 
         // ** Return a value **
 
-        // If called reactively, we always return a value.
-        if (called_from_reactive_funk) {
-            funk.has_seen(bus, key, versions[key])
+        // When you call get(, cb) with a callback, you don't want an
+        // interim value.  You want to wait until the real deal comes in.
+        if (callback && pending_gets[key])
+            // So if there's a pending result coming, we just wait.
+            return
 
+        // Otherwise we're going to return the state now.  Let's set it up.
+        funk.has_seen(bus, key, versions[key])
+        backup_cache[key] = backup_cache[key] || {key: key}
+        cache[key] = cache[key] || {key: key}
+
+        // And now return it, either by callback or return value
+        if (callback)
+            // Note that we are currently calling the callback
+            // *synchronously*, within this get(), if the state is already
+            // cached and available.  If it's not, the callback gets called
+            // later, after the calling function has finished and gone away.
+
+            // I wonder if we might want these to be consistent.  If so, we
+            // could delay this run_handler() with a setTimeout.  I don't see
+            // a need for that now.  But we might keep it in mind.
+            run_handler(funk, 'on_set', cache[key])
+        else {
             // Keep track of pending_keys, so that loading() is fast
             if (pending_gets[key]) funk.pending_keys.push([bus, key])
-
-            backup_cache[key] = backup_cache[key] || {key: key}
-            return cache[key] = cache[key] || {key: key}
-        }
-
-        // Otherwise, we want to make sure that a pub gets called on the
-        // handler.  If there's a pending get, then it'll get called later.
-        // If there was a getter, then it already got called.  Otherwise,
-        // let's call it now.
-        else if (!pending_gets[key] && getterters === 0) {
-            // TODO: my intuition suggests that we might prefer to delay this
-            // .on_set getting called in a setTimeout(f,0), to be consistent
-            // with other calls to .on_set.
-            backup_cache[key] = backup_cache[key] || {key: key}
-            run_handler(funk, 'on_set', cache[key] = cache[key] || {key: key})
+            return cache[key]
         }
     }
     function get_once (key, cb) {

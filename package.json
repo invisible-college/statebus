@@ -1,6 +1,6 @@
 {
   "name": "statebus",
-  "version": "7.2.8",
+  "version": "7.2.9",
   "description": "Synchronize state.",
   "main": "statebus.js",
   "scripts": {
