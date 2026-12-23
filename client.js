@@ -622,7 +622,12 @@
         react_render = React.version >= '0.14.' ? ReactDOM.render : React.render
         make_client_statebus_maker()
         window.bus = window.statebus()
+
         bus.label = 'bus'
+        // Append 4 random letters to bus (like 'buswnqk') to differentiate clients
+        for (var i=0; i<4; i++)
+            bus.label += 'abcdefghijklmnopqrstuvwxyz'[Math.floor(Math.random() * 26)]
+
         if (clientjs_option('braid_mode'))
             bus.state = bus.braid_proxy()
         else

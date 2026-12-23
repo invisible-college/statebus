@@ -247,6 +247,15 @@
         if (!obj) console.error('No obj', obj)
         abort_changes([obj.key])
         statelog(obj.key, yellow, '<', 'Aborting ' + obj.key)
+
+        // Pretend that this version hasn't been seen by the peer that sent
+        // it, so that we re-send it as an abort
+        var bus_key = JSON.stringify([bus.id, obj.key])
+        var pubber = t && t.response && t.response.pubber
+        if (pubber && pubber.seen_keys && pubber.seen_keys[bus_key])
+            pubber.seen_keys[bus_key] = pubber.seen_keys[bus_key]
+                .filter((version) => version !== versions[obj.key])
+
         mark_changed(obj.key, t)
     }
 
@@ -914,7 +923,7 @@
                     if (f.loading()) return
                     bus.cache[key] = bus.cache[key] || {key: key}
                     bus.backup_cache[key] = bus.backup_cache[key] || {key: key}
-                    bus.save.abort(bus.cache[key])
+                    bus.save.abort(bus.cache[key], t)
                 }
 
             // Add .done() method

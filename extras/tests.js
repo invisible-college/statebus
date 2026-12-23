@@ -1697,7 +1697,42 @@ test(function create_account (done) {
     })
 })
 
-test(function create_account_refuses_reserved_names (done) {
+test(function aborted_save_rolls_back_the_browser (done) {
+    // Setup a server with a title that can't be Tacos
+    var port = 4000 + Math.floor(Math.random() * 1000)
+    var s = require('../statebus').serve({port, file_store: false, client: (client) => {
+        client('title').to_save = (o, t) => {
+            if (o.text === 'Tacos') return t.abort()
+            s.save(o)
+            t.done()
+        }
+        client.shadows(s)
+    }})
+    s.save({key: 'title', text: 'Cheese'})
+
+    var c = require('../statebus')()
+    c.net_mount('/*', 'statei://localhost:' + port)
+    c.fetch('/title', function keep_open () {})
+    var title = () => c.cache['/title'] && c.cache['/title'].text
+
+    // Abort a change to the state the server sent us
+    wait_for(() => title() === 'Cheese', () => {
+        c.save({key: '/title', text: 'Tacos'})
+        assert(title() === 'Tacos')
+        wait_for(() => title() === 'Cheese', () => {
+
+            // Then abort a change to state we saved ourselves
+            c.save({key: '/title', text: 'Pizza'})
+            wait_for(() => s.cache.title.text === 'Pizza', () => {
+                c.save({key: '/title', text: 'Tacos'})
+                assert(title() === 'Tacos')
+                wait_for(() => title() === 'Pizza', done)
+            })
+        })
+    })
+})
+
+test(function create_account_aborts_on_reserved_names (done) {
     var {s, c} = setup_servers()
     var has_account = (name) => s.fetch('users').all.some((user) => (user.key || user) === 'user/' + name)
     var create = (name) => c.save({key: '/current_user', create_account: {name: name, pass: 'yeah'}})
@@ -1781,7 +1816,7 @@ function connections_helper (done, port, options) {
                     wait_for(() => c1.c2.fuzz === 'fart' && c2.c2.fuzz === 'fart'
                                    && c1.c1.free === 'willy' && c2.c1.free === 'willy', _=> done())
                 else
-                    // The server refuses each edit, so it goes back to how it
+                    // The server aborts each edit, so it goes back to how it
                     // was for whoever made it, and the other never sees it
                     wait_for(() => c1.c2.fuzz !== 'fart' && c2.c1.free !== 'willy', _=> {
                         setTimeout(_=> {

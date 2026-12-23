@@ -607,7 +607,8 @@ function import_server (bus, options)
                     client.save(message.save,
                                 {version: message.version,
                                  parents: message.parents,
-                                 patch: message.patch})
+                                 patch: message.patch,
+                                 response: {pubber: sockjs_pubber}})
                     if (our_fetches_in[message.save.key]) {  // Store what we've seen if we
                                                              // might have to publish it later
                         client.log('Adding', message.save.key+'#'+message.version,
@@ -1953,7 +1954,7 @@ function import_server (bus, options)
 
         client('current_user').to_save = function (o, t) {
             function error (msg) {
-                client.save.abort(o)
+                t.abort()
                 var c = client.fetch('current_user')
                 c.error = msg
                 client.save.fire(c)
@@ -2056,7 +2057,7 @@ function import_server (bus, options)
                 client.log('Only the current user can touch themself.',
                            {logged_in: c.logged_in, as: c.user && c.user.key,
                             touching: user_key})
-                client.save.abort(o)
+                t.abort()
                 return
             }
 
@@ -2075,7 +2076,7 @@ function import_server (bus, options)
                                      '?pass': 'string', '?email': 'string', /*'?pic': 'string',*/
                                      '*':'*'})) {
                 client.log('This user change fails validation.')
-                client.save.abort(o)
+                t.abort()
                 return
             }
 
@@ -2087,7 +2088,7 @@ function import_server (bus, options)
             var login = o.login || o.name
             if (!login) {
                 client.log('User must have a login or a name')
-                client.save.abort(o)
+                t.abort()
                 return
             }
 
@@ -2099,7 +2100,7 @@ function import_server (bus, options)
             if (old_login.toLowerCase() !== login.toLowerCase()
                 && userpass.hasOwnProperty(login.toLowerCase())) {
                 client.log('The login', login, 'is already taken. Aborting.')
-                client.save.abort(o)         // Abort
+                t.abort()                    // Abort
 
                 o = client.fetch(o.key)      // Add error message
                 o.error = 'The login "' + login + '" is already taken'
@@ -2263,10 +2264,10 @@ function import_server (bus, options)
             return obj
         }
 
-        client(prefix_to_sync).to_save = function (obj) {
+        client(prefix_to_sync).to_save = function (obj, t) {
             if (validate && !validate(obj)) {
                 console.warn('Validation failed on', obj)
-                client.save.abort(obj)
+                t.abort()
                 return
             }
 
